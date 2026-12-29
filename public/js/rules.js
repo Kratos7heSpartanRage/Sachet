@@ -17,7 +17,7 @@
     { key: 'EMAIL', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g },
     // UPI handle: something@bankhandle (no dot in handle), e.g. rahul.k@okaxis, 98xxxx@ybl
     { key: 'UPI_ID', re: /[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,64}\b/g },
-    { key: 'PAN', re: /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g },
+    { key: 'PAN', re: /\b[A-Z]{5}[0-9]{4}[A-Z]\b/gi },
     { key: 'AADHAAR', re: /\b[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\b/g },
     { key: 'CARD', re: /\b(?:\d[ -]?){15,16}\b/g },
     // Indian mobile numbers with optional +91 / 0 prefix and separators
@@ -26,14 +26,29 @@
     { key: 'OTP', re: /\b(?:otp|OTP|पिन|PIN)\s*[:\-]?\s*\d{4,8}\b/g },
   ];
 
+  // First digit (zero) of each supported script: Devanagari, Bengali, Tamil, Telugu.
+  const SCRIPT_ZEROS = [0x0966, 0x09e6, 0x0be6, 0x0c66];
+
+  // Convert those digits to 0-9. Length is unchanged, so match positions carry over.
+  function toAsciiDigits(s) {
+    return s.replace(/[\u0966-\u096f\u09e6-\u09ef\u0be6-\u0bef\u0c66-\u0c6f]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code - SCRIPT_ZEROS.find((z) => code >= z && code <= z + 9));
+    });
+  }
+
   function maskPII(text) {
     let out = String(text || '');
     const counts = {};
     for (const m of MASKS) {
-      out = out.replace(m.re, () => {
+      // Match on ASCII digits, but cut from the original so other text is untouched.
+      let next = '', last = 0;
+      for (const hit of toAsciiDigits(out).matchAll(m.re)) {
         counts[m.key] = (counts[m.key] || 0) + 1;
-        return `[${m.key}]`;
-      });
+        next += out.slice(last, hit.index) + `[${m.key}]`;
+        last = hit.index + hit[0].length;
+      }
+      out = next + out.slice(last);
     }
     return { masked: out, counts };
   }
