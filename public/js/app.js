@@ -1,5 +1,6 @@
-/* global SachetI18n, Tesseract, lucide */
+/* global SachetI18n, SachetRules, Tesseract, lucide */
 const I18n = window.SachetI18n;
+const Rules = window.SachetRules;
 
 let currentLang = 'en';
 let worker = null;
@@ -203,10 +204,12 @@ btnCheck.addEventListener('click', async () => {
   resultCard.classList.add('hidden');
 
   try {
+    // Mask personal details here so the raw text never leaves the device.
+    const { masked } = Rules.maskPII(text);
     const res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang: currentLang, text })
+      body: JSON.stringify({ lang: currentLang, text: masked })
     });
     
     if (!res.ok) throw new Error('API Error');
